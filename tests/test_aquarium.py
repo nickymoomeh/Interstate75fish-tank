@@ -24,7 +24,7 @@ class AquariumTests(unittest.TestCase):
     def test_hermit_shell_colours_preserve_shape(self):
         import aquarium as a
         shells = a._HERMIT_SHELLS
-        self.assertEqual(len(set(shells)), 6)
+        self.assertEqual(len(set(shells)), 12)
         for shell in shells:
             self.assertEqual(shell[0::3], a._SHELL[0::3])
             self.assertEqual(shell[1::3], a._SHELL[1::3])
@@ -110,6 +110,57 @@ class AquariumTests(unittest.TestCase):
                              feeding_age=feed, background=False, ornaments=False)
                 self.assertEqual((int(x), int(y), 67 if (guest + 6) % 3 else 66) in calls,
                                  visible)
+
+    def test_jellyfish_tentacles_match_day_and_night_geometry(self):
+        import aquarium as a
+        from unittest.mock import patch
+        # Suppress other colour-drawing callbacks; the jelly remains in render.
+        for t in (79.5, 84, 91):
+            captures = []
+            for night in (False, True):
+                calls = []
+                with patch.object(a, 'extra_life'), patch.object(a, '_blit'):
+                    a.render(t, lambda x, y, i: calls.append((x, y, i)),
+                             night=night, background=False, ornaments=False)
+                # Jellyfish is centred on its deterministic crossing path.
+                x = int(-10 + (t - 70) / 32 * (WIDTH + 20))
+                y = 12 + int(3 * a.math.sin(t * 1.15))
+                captures.append({(px, py) for px, py, i in calls
+                                 if x - 12 <= px <= x + 12 and y + 4 <= py <= y + 17})
+            self.assertEqual(captures[0], captures[1])
+            self.assertTrue(captures[0])
+
+    def test_hermit_sites_vary_only_between_visits_and_exit(self):
+        import aquarium as a
+        from unittest.mock import patch
+        sites = []
+        for trip in range(12):
+            positions = []
+            original = a._blit
+            shell = a._HERMIT_SHELLS[trip]
+            def trace(sprite, x, y, pixel, direction=1):
+                if sprite is shell:
+                    positions.append((x, direction))
+                return original(sprite, x, y, pixel, direction)
+            with patch.object(a, '_blit', trace):
+                for age in (8, 28, 89.9):
+                    a.extra_life(350 + trip * 540 + age, lambda x, y, i: None)
+            self.assertEqual(positions[0], positions[1])
+            sites.append(positions[0][0])
+            x, direction = positions[2]
+            self.assertTrue(x >= WIDTH + 11 if direction == 1 else x < -11)
+        self.assertEqual(len(set(sites)), 6)
+
+    def test_angler_light_has_a_dim_outer_halo(self):
+        import aquarium as a
+        t = 55.5
+        cx, cy = 54, 29 + int(2 * a.math.sin(t * .8)) - 11
+        calls = []
+        a.render(t, lambda x, y, i: calls.append((x, y, i)), night=True,
+                 background=False, ornaments=False)
+        self.assertIn((cx + 3, cy + 1, 59), calls)
+        self.assertIn((cx - 3, cy - 1, 59), calls)
+        self.assertIn((cx, cy, a.PEARL_CORE), calls)
 
     def test_bubbles_have_independent_fixed_colour_phases(self):
         calls = []

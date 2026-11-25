@@ -62,3 +62,11 @@ Feeding guests now approach and follow individual falling pellets, close the gap
 for a bite, then depart continuously. Assigned pellets disappear at mouth contact.
 The :15/:45 schedule and 28-second event duration are unchanged. The emulator
 uses the same movement; press F to preview feeding without waiting for a slot.
+
+Jellyfish now share the longer, flowing tentacle geometry in day and night modes;
+daytime tendrils include pale highlights for visibility against lighter water.
+The nocturnal angler lure has a dim outer glow and a gently breathing inner halo.
+Hermit shells now cycle through twelve shaded/glowing colour schemes and six
+resting sites, keeping each site fixed through arrival, approach and departure.
+Existing palette indices and baked backgrounds are unchanged; update only
+`aquarium.py`. Physical-board appearance and timing still need checking.

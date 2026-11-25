@@ -176,7 +176,9 @@ _SHELL = _sprite(("    HHHH   ", "  HHSSSSHH ", " HSSDDSSSH ", " HSDSSDSDSH",
 # Emissive edge colours stay luminous at night; coloured fills retain shading.
 # Reuse existing palette entries and masks rather than adding glow buffers.
 _HERMIT_SHELL_PALETTES = ((74, 57, 58), (72, 73, 36), (70, 71, 59),
-                           (76, 49, 72), (78, 55, 10), (56, 57, 58))
+                           (76, 49, 72), (78, 55, 10), (56, 57, 58),
+                           (85, 73, 36), (86, 49, 85), (54, 55, 59),
+                           (80, 71, 28), (58, 57, 28), (68, 49, 36))
 _HERMIT_SHELLS = tuple(bytes((body if value == 74 else light if value == 75 else
                               shadow if value == 58 else value) if at % 3 == 2 else value
                              for at, value in enumerate(_SHELL))
@@ -453,7 +455,8 @@ def extra_life(t, pixel, night=False):
     age = (t - 350) % 540
     if age < 90:
         direction = 1 if int((t - 350) // 540) % 2 == 0 else -1
-        home = 68 if direction == 1 else 59
+        # Pick a new resting site only between fully offscreen visits.
+        home = (68, 59, 36, 91, 52, 75)[int((t - 350) // 540) % 6]
         shell_x = home if age < 38 else home + direction * int((age - 38) * 3)
         opacity = min(16, int(age * 2))  # Eight-second arrival before the crab approaches.
         if opacity == 16:
@@ -1394,21 +1397,23 @@ def render(seconds, pixel, night=False, submarine_at=None, submarine_direction=N
             px, py = jx + bell_shape[at] - 8, jy + bell_shape[at + 1] - 8
             if 0 <= px < WIDTH and 0 <= py < HEIGHT:
                 pixel(px, py, colours[bell_shape[at + 2]])
-        # Night jellyfish trail longer, undulating luminous tendrils.
+        # Identical tentacle geometry in both palettes; bright accents keep
+        # daytime tendrils legible against the lighter water.
         shimmer_phase = int(t * 5)
         for arm, dx in enumerate((-3, -1, 1, 3)):
-            length = (8, 14, 12, 10)[arm] if night else (5, 9, 7, 6)[arm]
+            length = (8, 14, 12, 10)[arm]
             length += 1 if pulse == 2 else 0
-            sway = math.sin(t * (2.2 if night else 1.7) + arm * 1.4)
+            sway = math.sin(t * 2.2 + arm * 1.4)
             for step in range(length):
                 wave = int(sway * step / 5 +
                            (math.sin(t * 2.4 - step * 0.7 + arm * 1.3) *
-                            step / 6 if night else 0))
+                            step / 6))
                 px, py = jx + dx + wave, jy + 3 + step
                 if 0 <= px < WIDTH and 0 <= py < HEIGHT:
                     colour = (55 if (step - shimmer_phase + arm * 4) % 11 < 3
                               else 27 if step % 4 == 0 else tentacle
-                              ) if night else (tentacle if step % 4 else rim)
+                              ) if night else (57 if (step - shimmer_phase + arm * 4) % 11 < 3
+                                              else tentacle if step % 4 else rim)
                     pixel(px, py, colour)
 
     crab_period = 310.0
@@ -1518,6 +1523,15 @@ def render(seconds, pixel, night=False, submarine_at=None, submarine_direction=N
             for dx, dy in ((-2, -7), (-2, -9), (-3, -11),
                            (-5, -12), (-7, -12), (-9, -11)):
                 angler_pixel(dx, dy, 46)
+            # Dim outer light and a breathing inner halo surround the bulb.
+            # Existing palette entries avoid another background asset version.
+            breath = (0, 1, 2, 1)[int(t * 2) % 4]
+            for gx, gy in ((-3, -1), (-3, 1), (3, -1), (3, 1),
+                           (-1, -3), (1, -3), (-1, 3), (1, 3)):
+                angler_pixel(-10 + gx, -11 + gy, 59)
+            for gx, gy in ((-2, -1), (-2, 1), (2, -1), (2, 1),
+                           (-1, -2), (1, -2), (-1, 2), (1, 2)):
+                angler_pixel(-10 + gx, -11 + gy, PEARL_HALO if breath else 43)
             # A slightly larger warm 3x3 bulb with a white core and soft halo.
             glow = TREASURE_GLOW if int(t * 2) & 1 else 57
             for dx, dy in ((-12, -11), (-8, -11), (-10, -13), (-10, -9)):
