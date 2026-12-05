@@ -5,6 +5,7 @@ Brightness is RGB scaling, not a current limiter. No Wi-Fi credentials required.
 """
 import gc
 import time
+gc.collect()
 import aquarium
 from tank_clock import FeedingSchedule
 
@@ -97,7 +98,9 @@ def overlay_sprite(frame, commands, length: int):
 class IndexedDisplay:
     def __init__(self, graphics):
         self.graphics = graphics
+        gc.collect()
         self.buffer = bytearray(aquarium.WIDTH * aquarium.HEIGHT)
+        gc.collect()
         self.previous = bytearray(len(self.buffer))
         self.previous_pens = None
         self.palette_dirty = bytearray(256)
@@ -218,6 +221,9 @@ def main():
     gc.collect()
     baked = aquarium.load_backgrounds()
     gc.collect()
+    # Reserve contiguous drawing buffers before hardware/network allocations.
+    indexed = IndexedDisplay(None)
+    gc.collect()
 
     clock = Clock(machine.RTC(), print)
     feeding = FeedingSchedule(print)
@@ -232,7 +238,7 @@ def main():
     gc.collect()
     pens = make_pens(graphics)
     gc.collect()
-    indexed = IndexedDisplay(graphics)
+    indexed.graphics = graphics
     if baked:
         background = None
         print("Background: 4 pre-rendered frames, 32 KiB RAM")

@@ -109,6 +109,10 @@ class ClockOverlayTests(unittest.TestCase):
                               ticks_diff=lambda a,b:a-b,sleep_ms=lambda _:None)
         snapshots=[]
         startup=[]
+        original_init = runtime.IndexedDisplay.__init__
+        def allocate(display, graphics):
+            startup.append('buffers')
+            original_init(display, graphics)
         def capture(display,pens): snapshots.append(bytes(display.buffer))
         def scene(seconds,pixel,**kwargs):
             # A foreground aquarium object occupies the badge's location.
@@ -118,6 +122,7 @@ class ClockOverlayTests(unittest.TestCase):
               DISPLAY_INTERSTATE75_128X64=0,SWITCH_A=0,SWITCH_B=1)}), \
              patch('tank_controls.Buttons.poll',side_effect=poll), \
              patch.object(runtime,'time',timer), \
+             patch.object(runtime.IndexedDisplay, '__init__', allocate), \
              patch.object(runtime.IndexedDisplay,'draw',capture), \
              patch('aquarium.load_backgrounds',side_effect=lambda: startup.append('backgrounds') or True), \
              patch('aquarium.background_frame',return_value=bytes(8192)), \
@@ -125,7 +130,7 @@ class ClockOverlayTests(unittest.TestCase):
              patch('aquarium.chest_commands',return_value=b''), \
              patch('aquarium.render',side_effect=scene):
             with self.assertRaises(KeyboardInterrupt): runtime.main()
-        self.assertEqual(startup, ['backgrounds', 'display'])
+        self.assertEqual(startup, ['backgrounds', 'buffers', 'display'])
         self.assertEqual(len(snapshots),3)
         self.assertEqual(snapshots[0][0],28) # Clock draws over the foreground.
         self.assertEqual(snapshots[1],snapshots[0]) # Hold B in editor only cancels.
