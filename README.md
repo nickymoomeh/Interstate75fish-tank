@@ -70,8 +70,3 @@ Hermit shells now cycle through twelve shaded/glowing colour schemes and six
 resting sites, keeping each site fixed through arrival, approach and departure.
 Existing palette indices and baked backgrounds are unchanged; update only
 `aquarium.py`. Physical-board appearance and timing still need checking.
-
-Sea snails cycle through eight muted shell/body combinations between crossings,
-including plum, amber, slate, rose, sage, copper and grey. Shared eye poses use
-small colour lookup tables; glowing outlines and white eyes/dark moving pupils
-are unchanged. Each crossing keeps one palette. Update `aquarium.py` only.
