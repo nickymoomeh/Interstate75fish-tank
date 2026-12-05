@@ -57,7 +57,7 @@ class AquariumTests(unittest.TestCase):
             def blit(sprite, px, py, pixel, direction=1):
                 if any(sprite is pose for pose in a._SNAIL_EYE_POSES):
                     def trace(xx, yy, colour):
-                        snail[xx, yy] = colour
+                        snail[xx, yy] = a._SNAIL_COLOUR_MAPS[trip][colour]
                         pixel(xx, yy, colour)
                     return original(sprite, px, py, trace, direction)
                 return original(sprite, px, py, pixel, direction)
@@ -161,6 +161,41 @@ class AquariumTests(unittest.TestCase):
         self.assertIn((cx + 3, cy + 1, 59), calls)
         self.assertIn((cx - 3, cy - 1, 59), calls)
         self.assertIn((cx, cy, a.PEARL_CORE), calls)
+
+    def test_snail_colour_maps_share_geometry_and_protect_eyes_and_glow(self):
+        import aquarium as a
+        self.assertEqual(len(set(a._SNAIL_COLOUR_MAPS)), 8)
+        for mapping in a._SNAIL_COLOUR_MAPS:
+            self.assertEqual(len(mapping), len(BASE_PALETTE))
+            self.assertTrue(all(i < len(BASE_PALETTE) for i in mapping))
+            for index in (28, a.PEARL_CORE, a.PEARL_HALO):
+                self.assertEqual(mapping[index], index)
+            # Filled pixels must not acquire the emissive outline colour.
+            self.assertNotIn(a.PEARL_HALO, [mapping[i] for i in (85, 86, 87, 88)])
+
+    def test_snail_keeps_colours_for_whole_crossing(self):
+        import aquarium as a
+        from unittest.mock import patch
+        for trip in range(8):
+            for age in (30, 60, 90):
+                chosen = a._SNAIL_COLOUR_MAPS[trip]
+                original = a._blit
+                checked = []
+                def trace(sprite, x, y, pixel, direction=1):
+                    if any(sprite is pose for pose in a._SNAIL_EYE_POSES):
+                        output = []
+                        # The colour callback reaches the original scene callback.
+                        for index in (87, 86, 85, 88, 28, 82, 83):
+                            pixel(0, 0, index)
+                            output.append(scene[-1])
+                        checked.extend(output)
+                        return
+                    return original(sprite, x, y, pixel, direction)
+                scene = []
+                with patch.object(a, '_blit', trace):
+                    a.extra_life(265 + trip * 610 + age,
+                                 lambda x, y, i: scene.append(i))
+                self.assertEqual(checked, [chosen[i] for i in (87,86,85,88,28,82,83)])
 
     def test_bubbles_have_independent_fixed_colour_phases(self):
         calls = []
