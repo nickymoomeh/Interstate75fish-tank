@@ -25,6 +25,28 @@ class Graphics:
 
 
 class HardwareTests(unittest.TestCase):
+    def test_evening_dimming_boundaries_and_overrides(self):
+        from runtime import scheduled_dim
+        for hour, minute, expected in ((20,29,False),(20,30,True),(23,59,True),
+                                       (0,0,True),(6,59,True),(7,0,False)):
+            wall = (2026,12,12,hour,minute,0)
+            self.assertEqual(scheduled_dim(wall), expected)
+            self.assertFalse(scheduled_dim(wall, False))
+            self.assertFalse(scheduled_dim(wall, True))
+        self.assertFalse(scheduled_dim((2021,1,1,0,0,0)))
+
+    def test_half_brightness_pens_and_redraw(self):
+        graphics = Graphics()
+        normal = make_pens(graphics)[1][0]
+        half = make_pens(graphics, BRIGHTNESS * .5)[1][0]
+        for a, b in zip(normal, half):
+            self.assertTrue(all(abs(x / 2 - y) <= 1 for x, y in zip(a,b)))
+        display = IndexedDisplay(graphics)
+        display.draw(normal)
+        display.previous_pens = None
+        display.draw(half)
+        self.assertEqual(graphics.pixels, [half[i] for i in display.buffer])
+
     def test_run_scanner_capacity_and_last_row(self):
         current = bytearray(8192)
         previous = bytearray(8192)

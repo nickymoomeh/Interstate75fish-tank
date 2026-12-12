@@ -70,3 +70,24 @@ Hermit shells now cycle through twelve shaded/glowing colour schemes and six
 resting sites, keeping each site fixed through arrival, approach and departure.
 Existing palette indices and baked backgrounds are unchanged; update only
 `aquarium.py`. Physical-board appearance and timing still need checking.
+
+### Snail colours and late-evening brightness
+
+Sea snails use eight muted shell/body combinations, one per crossing, sharing
+the existing poses and keeping the glowing outline and moving pupils. The colour
+data occupies 32 bytes (plus normal Python object overhead), without per-variant
+sprites or full palette lookup tables.
+
+Automatic night mode still starts at 20:00. At 20:30, scene RGB brightness halves
+from the configured 80% to 40%, returning to 80% at 07:00. This includes emissive
+accents and the offline clock overlay. It uses the current local clock (UK time
+in the connected build, manually set local time in the offline build). An unset
+clock or manual day/night override leaves brightness at its normal setting.
+Clock/IP settings screens retain their own display colours for readability.
+
+The dimming transition replaces the existing pen bank after releasing it and
+collecting unused memory; no additional bank is retained for the nightly setting.
+The cold-start allocation fixes remain in place. Update `aquarium.py` and
+`runtime.py`; no background asset change or firmware reflash is required. Host
+checks cover scheduling boundaries, overrides, palette scaling and redraws;
+physical cold startup, appearance and timing still need confirmation on the board.

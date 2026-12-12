@@ -57,7 +57,7 @@ class AquariumTests(unittest.TestCase):
             def blit(sprite, px, py, pixel, direction=1):
                 if any(sprite is pose for pose in a._SNAIL_EYE_POSES):
                     def trace(xx, yy, colour):
-                        snail[xx, yy] = colour
+                        snail[xx, yy] = a.snail_colour(colour, a._SNAIL_COLOURS[trip])
                         pixel(xx, yy, colour)
                     return original(sprite, px, py, trace, direction)
                 return original(sprite, px, py, pixel, direction)
@@ -161,6 +161,17 @@ class AquariumTests(unittest.TestCase):
         self.assertIn((cx + 3, cy + 1, 59), calls)
         self.assertIn((cx - 3, cy - 1, 59), calls)
         self.assertIn((cx, cy, a.PEARL_CORE), calls)
+
+    def test_snail_colour_variants_keep_eyes_and_outline(self):
+        import aquarium as a
+        self.assertEqual(len(set(a._SNAIL_COLOURS)), 8)
+        for colours in a._SNAIL_COLOURS:
+            self.assertEqual(len(colours), 4)
+            self.assertTrue(all(i < len(BASE_PALETTE) for i in colours))
+            self.assertNotIn(a.PEARL_HALO, colours)
+            for index in (28, a.PEARL_CORE, a.PEARL_HALO):
+                self.assertEqual(a.snail_colour(index, colours), index)
+            self.assertEqual([a.snail_colour(i, colours) for i in (87,86,85,88)], list(colours))
 
     def test_bubbles_have_independent_fixed_colour_phases(self):
         calls = []

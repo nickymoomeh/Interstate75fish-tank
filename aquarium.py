@@ -271,6 +271,26 @@ def _outlined_sprite(sprite, outline):
     return bytes(commands)
 
 
+# Four fill roles per visit; shared geometry avoids extra sprite copies.
+_SNAIL_COLOURS = (bytes((87, 86, 85, 88)), bytes((85, 86, 36, 46)),
+                  bytes((58, 66, 16, 88)), bytes((59, 43, 80, 46)),
+                  bytes((86, 48, 85, 88)), bytes((14, 15, 10, 13)),
+                  bytes((16, 17, 58, 88)), bytes((46, 47, 59, 45)))
+
+
+def snail_colour(index, colours):
+    # Preserve halo, eyes and pupils, mapping only the four muted fill roles.
+    if index == 87:
+        return colours[0]
+    if index == 86:
+        return colours[1]
+    if index == 85:
+        return colours[2]
+    if index == 88:
+        return colours[3]
+    return index
+
+
 _SNAIL_GLOW = _outlined_sprite(_SNAIL, PEARL_HALO)
 # One dark pupil inside each 2x2 eye; clockwise movement, baked once.
 _SNAIL_EYE_POSES = tuple(_SNAIL_GLOW + bytes((11 + dx, 1 + dy, 28, 14 + dx, 1 + dy, 28))
@@ -493,7 +513,10 @@ def extra_life(t, pixel, night=False):
         # Advance pupils with each pixel of travel rather than flickering
         # them on every display refresh while the snail is stationary.
         eye_pose = int(age * (WIDTH + 36) / 115) % 4
-        _blit(_SNAIL_EYE_POSES[eye_pose], x - direction, 48, pixel, direction)
+        colours = _SNAIL_COLOURS[int((t - 265) // 610) % len(_SNAIL_COLOURS)]
+        def snail_pixel(px, py, index):
+            pixel(px, py, snail_colour(index, colours))
+        _blit(_SNAIL_EYE_POSES[eye_pose], x - direction, 48, snail_pixel, direction)
 
 
 

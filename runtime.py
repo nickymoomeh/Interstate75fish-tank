@@ -37,6 +37,14 @@ def scheduled_night(wall_time):
     return minutes >= NIGHT_START or minutes < NIGHT_END
 
 
+def scheduled_dim(wall_time, override=None):
+    """Half brightness from 20:30 until 07:00, only with a valid auto clock."""
+    if override is not None or wall_time[0] < 2025:
+        return False
+    minutes = wall_time[3] * 60 + wall_time[4]
+    return minutes >= 20 * 60 + 30 or minutes < NIGHT_END
+
+
 def make_pens(graphics, brightness=BRIGHTNESS):
     """Cache both palettes and all four lantern phases; no per-frame pens."""
     if not 0 < brightness <= 1.0:
@@ -236,6 +244,7 @@ def main():
     graphics.clear()
     board.update()
     gc.collect()
+    dimmed = False
     pens = make_pens(graphics)
     gc.collect()
     indexed.graphics = graphics
@@ -322,6 +331,16 @@ def main():
                 frames = render_us = draw_us = update_us = 0
                 report_start = start
             night = clock.night() if override is None else override
+            next_dimmed = scheduled_dim(clock.local(), override)
+            if next_dimmed != dimmed:
+                # Replace the existing pen bank; do not retain another bank
+                # through startup or add RGB work to every pixel/frame.
+                pens = None
+                indexed.previous_pens = None
+                gc.collect()
+                pens = make_pens(graphics, BRIGHTNESS * (.5 if next_dimmed else 1))
+                dimmed = next_dimmed
+                gc.collect()
             t0 = ticks_us()
             if background is None:
                 indexed.buffer[:] = aquarium.background_frame(seconds)
