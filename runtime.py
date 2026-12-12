@@ -37,12 +37,15 @@ def scheduled_night(wall_time):
     return minutes >= NIGHT_START or minutes < NIGHT_END
 
 
-def scheduled_dim(wall_time, override=None):
-    """Half brightness from 20:30 until 07:00, only with a valid auto clock."""
+def scheduled_dim(wall_time, override=None, settings=(True, 1230, 420)):
+    """Half brightness in the saved interval, only with a valid auto clock."""
     if override is not None or wall_time[0] < 2025:
         return False
+    enabled, start, end = settings
+    if not enabled or start == end:
+        return False
     minutes = wall_time[3] * 60 + wall_time[4]
-    return minutes >= 20 * 60 + 30 or minutes < NIGHT_END
+    return (start <= minutes < end) if start < end else (minutes >= start or minutes < end)
 
 
 def make_pens(graphics, brightness=BRIGHTNESS):
@@ -206,14 +209,23 @@ def draw_clock(buffer, local, unset=False):
     buffer[4 * aquarium.WIDTH + 10] = 42
 
 
-def draw_settings(graphics, board, hour, minute):
+def draw_settings(graphics, board, editor):
     graphics.set_pen(graphics.create_pen(0, 0, 0))
     graphics.clear()
     graphics.set_pen(graphics.create_pen(85, 100, 110))
-    graphics.text("SET LOCAL TIME", 2, 0, scale=1)
-    graphics.text("%02d:%02d" % (hour, minute), 12, 13, scale=2)
-    graphics.text("A hours B minutes", 2, 36, scale=1)
-    graphics.text("Hold A save", 2, 46, scale=1)
+    title = ("SET LOCAL TIME", "EXTRA DIMMING", "DIM START", "DIM END")[editor.page]
+    graphics.text(title, 2, 0, scale=1)
+    if editor.page == 1:
+        value = "ON" if editor.enabled else "OFF"
+        hint = "Tap A/B to toggle"
+    else:
+        minutes = (editor.hour * 60 + editor.minute if editor.page == 0 else
+                   editor.start if editor.page == 2 else editor.end)
+        value = "%02d:%02d" % (minutes // 60, minutes % 60)
+        hint = "A hours B minutes"
+    graphics.text(value, 12, 13, scale=2)
+    graphics.text(editor.error or hint, 2, 36, scale=1)
+    graphics.text("Hold A save" if editor.page == 3 else "Hold A next", 2, 46, scale=1)
     graphics.text("Hold B cancel", 2, 55, scale=1)
     board.update()
 
@@ -231,6 +243,10 @@ def main():
     gc.collect()
     # Reserve contiguous drawing buffers before hardware/network allocations.
     indexed = IndexedDisplay(None)
+    gc.collect()
+
+    from tank_settings import SettingsEditor, load_dim, save_dim
+    dim_settings = load_dim()
     gc.collect()
 
     clock = Clock(machine.RTC(), print)
@@ -269,12 +285,12 @@ def main():
     submarine_colour = -1
     show_clock = False
     clock_edit = False
-    edit_hour = edit_minute = 0
+    editor = None
     screen_dirty = True
     was_screen = False
     print("Fish Tank: 128x64, RGB brightness 80%, target 15 FPS")
     print("Tap A: submarine; tap B: auto/day/night")
-    print("Hold A: clock settings; hold B: toggle clock (editor: cancel)")
+    print("Hold A: clock/dimming settings; hold B: toggle clock (editor: cancel)")
     print("Clock source: " + clock.source)
     gc.collect()
     try:
@@ -286,28 +302,29 @@ def main():
             events = controls.poll((board.switch_pressed(SWITCH_A),
                                     board.switch_pressed(SWITCH_B)), start)
             for i, action in events:
-                if i == 0 and action == "hold":
-                    if clock_edit:
-                        try:
-                            clock.set_hm(edit_hour, edit_minute)
-                            clock_edit = False
-                        except ValueError as error:
-                            print(str(error))
-                    else:
-                        local = clock.local()
-                        edit_hour, edit_minute = local[3], local[4]
-                        clock_edit = True
-                    screen_dirty = True
-                elif clock_edit:
-                    if i == 1 and action == "hold":
+                if clock_edit:
+                    result = editor.handle(i, action)
+                    if result == "cancel":
                         clock_edit = False
-                        screen_dirty = True
-                    elif action == "tap":
-                        if i == 0:
-                            edit_hour = (edit_hour + 1) % 24
-                        else:
-                            edit_minute = (edit_minute + 1) % 60
-                        screen_dirty = True
+                    elif result == "save":
+                        try:
+                            chosen = editor.dim()
+                            if chosen != dim_settings:
+                                save_dim(chosen)
+                                dim_settings = chosen
+                            # Dimming-only edits must not reset or set the RTC.
+                            if editor.clock_changed:
+                                clock.set_hm(editor.hour, editor.minute)
+                            clock_edit = False
+                        except (ValueError, OSError) as error:
+                            editor.error = "Save failed"
+                            print("Settings save: " + str(error))
+                    screen_dirty = True
+                elif i == 0 and action == "hold":
+                    local = clock.local()
+                    editor = SettingsEditor(local[3], local[4], dim_settings)
+                    clock_edit = True
+                    screen_dirty = True
                 elif i == 1 and action == "hold":
                     show_clock = not show_clock
                 elif action == "tap":
@@ -320,7 +337,7 @@ def main():
                         print("Palette: " + ("auto" if override is None else ("night" if override else "day")))
             if clock_edit:
                 if screen_dirty:
-                    draw_settings(graphics, board, edit_hour, edit_minute)
+                    draw_settings(graphics, board, editor)
                     screen_dirty = False
                 was_screen = True
                 time.sleep_ms(10)
@@ -331,7 +348,7 @@ def main():
                 frames = render_us = draw_us = update_us = 0
                 report_start = start
             night = clock.night() if override is None else override
-            next_dimmed = scheduled_dim(clock.local(), override)
+            next_dimmed = scheduled_dim(clock.local(), override, dim_settings)
             if next_dimmed != dimmed:
                 # Replace the existing pen bank; do not retain another bank
                 # through startup or add RGB work to every pixel/frame.
