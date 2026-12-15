@@ -114,3 +114,19 @@ and DIM END and hold A on DIM END to save. To change its hours, use tap A for th
 hour and tap B for the minute on either time page. Preferences apply on return to
 the aquarium. The private repository is unchanged by this public settings update.
 The desktop emulator previews the scene and does not emulate the board editor.
+
+### Whole-tank feeding
+
+At :15 and :45, all six main residents plus the green fish and goldfish now
+approach individual falling pellets. Guided-colour visitors, family/school fish,
+seahorses and the nocturnal angler also feed when present. Active visits are kept
+through the meal rather than disappearing mid-bite; later arrivals join from
+their entry. Food targets are spread across the water column (23–41 pixels down
+for regular fish), and the special feeding school's food falls deeper too.
+Pellets disappear at contact. Fish detour from their normal route's start point
+and return towards its position at the end of the 28-second event.
+
+The :15/:45 schedule, event duration, background assets and non-feeding artwork
+are unchanged. No extra sprite caches or framebuffers are introduced. Only
+`aquarium.py` needs transferring; use F in the emulator to preview the feeding
+pass. Physical cold startup, timing and appearance need a board check.

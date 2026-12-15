@@ -1,6 +1,6 @@
 # Validation
 
-69 host tests pass using Python 3.14.8. Coverage includes scene palette bounds, deterministic and clipped visitors, fish species/colours, day/night colours, submarine directions and lights, cached sprites, background reference frames, display row changes, palette transitions, foliage composition, reproducible baked assets, corrupted-asset fallback, clock validation and schedule boundaries, feeding once per slot across midnight, soft-reset RTC reading, button debounce/hold suppression/tick wrap, prohibited connectivity imports, clock overlay composition and removal, digit updates, unset-time dashes, and runtime hold-B toggle/editor-cancel behavior.
+72 host tests pass using Python 3.14.8. Coverage includes scene palette bounds, deterministic and clipped visitors, fish species/colours, day/night colours, submarine directions and lights, cached sprites, background reference frames, display row changes, palette transitions, foliage composition, reproducible baked assets, corrupted-asset fallback, clock validation and schedule boundaries, feeding once per slot across midnight, soft-reset RTC reading, button debounce/hold suppression/tick wrap, prohibited connectivity imports, clock overlay composition and removal, digit updates, unset-time dashes, and runtime hold-B toggle/editor-cancel behavior.
 
 The renderer includes six-colour octopus/seahorse visitors, varied hermit shells and the larger emissive angler lure. Tests cover their palettes, animation poses, clipping, shell geometry, emissive hermit edges and snail/oyster overlap in both travel directions. Feeding tests check trajectory continuity, food targeting and disappearance at contact. Runtime coverage also checks that backgrounds load before display construction, while retaining the offline clock overlay. The background file is rebuilt from its procedural artwork rather than downloaded. Connected updater tests were excluded because that subsystem is removed. Python syntax checks cover all shipped Python files. ARM-target MicroPython cross-compilation covers the renderer and runtime. The renderer also runs under the available Unix MicroPython build; these checks do not establish physical display performance.
 
@@ -38,3 +38,9 @@ Additional physical acceptance: disable/re-enable extra dimming on the panel;
 set start/end around the current time and verify half brightness and restoration.
 Restart/power-cycle and confirm preferences persist. Cancel changes and verify
 the prior schedule; change only dimming and confirm the clock still runs normally.
+
+Whole-tank feeding tests check target contact and pellet disappearance, normal
+route endpoints, all resident slots and active visitor types, deeper guest food,
+and clipped frames throughout the event. Non-feeding frames were compared with
+the previous renderer at nine timestamps in both palettes without changes.
+ARM MicroPython cross-compilation and Unix MicroPython feeding renders pass.

@@ -173,6 +173,57 @@ class AquariumTests(unittest.TestCase):
                 self.assertEqual(a.snail_colour(index, colours), index)
             self.assertEqual([a.snail_colour(i, colours) for i in (87,86,85,88)], list(colours))
 
+    def test_regular_feeding_contacts_food_and_returns_to_normal_routes(self):
+        import aquarium as a
+        for slot in range(18):
+            first, last = (10, 12, 1), (105, 38, -1)
+            width, height = 11, 7
+            start = a.feeding_regular_pose(slot, 0, first, last, width, height)
+            end = a.feeding_regular_pose(slot, 28, first, last, width, height)
+            # Centres are continuous even when a fish turns towards its meal.
+            for pose, normal in ((start, first), (end, last)):
+                self.assertEqual(pose[0] + pose[2] * (width - 1) / 2,
+                                 normal[0] + normal[2] * (width - 1) / 2)
+                self.assertEqual(pose[1], normal[1])
+            bite = 16 + slot % 4
+            x, y, facing, meal = a.feeding_regular_pose(slot, bite, first, last, width, height)
+            self.assertEqual(x + facing * (width - 1), meal[0])
+            self.assertEqual(y + height // 2, int(meal[1]))
+            self.assertGreaterEqual(meal[1], 23)
+            pixels = []
+            a.draw_regular_food(meal, bite - .01, lambda x,y,i:pixels.append((x,y,i)))
+            self.assertTrue(pixels)
+            pixels.clear()
+            a.draw_regular_food(meal, bite, lambda x,y,i:pixels.append((x,y,i)))
+            self.assertFalse(pixels)
+
+    def test_all_regular_fish_and_present_visitors_receive_food_targets(self):
+        import aquarium as a
+        from unittest.mock import patch
+        for event, special in ((20, {8}), (40, {17}), (100, {16}), (280, set(range(9,16)))):
+            slots = []
+            original = a.feeding_regular_pose
+            def trace(slot, *args):
+                slots.append(slot)
+                return original(slot, *args)
+            with patch.object(a, 'feeding_regular_pose', trace):
+                a.render(event + 16, lambda x,y,i:None, feeding_age=16,
+                         night=True, background=False, ornaments=False)
+            self.assertTrue(set(range(8)) <= set(slots))
+            self.assertTrue(special <= set(slots), (event, slots))
+
+    def test_deeper_guest_food_and_feeding_frames_are_clipped(self):
+        import aquarium as a
+        depths = [a.feeding_pellet_position(g + 6, 14 + g * .9)[1] for g in range(6)]
+        self.assertGreater(max(depths), 35)
+        for event in (0,20,40,100,280,1000):
+            for feed in (0,.1,6,16,20,27.99):
+                pixels = []
+                a.render(event + feed, lambda x,y,i:pixels.append((x,y,i)),
+                         feeding_age=feed, night=True, background=False, ornaments=False)
+                self.assertTrue(all(0 <= x < WIDTH and 0 <= y < HEIGHT and
+                                    0 <= i < len(BASE_PALETTE) for x,y,i in pixels))
+
     def test_bubbles_have_independent_fixed_colour_phases(self):
         calls = []
         render(0, lambda x, y, i: calls.append((x, y, i)), background=False)

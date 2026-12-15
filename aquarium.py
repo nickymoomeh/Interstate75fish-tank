@@ -147,15 +147,23 @@ def _guided_palette(trip):
     return _GUIDED_PALETTES[(seed >> 16) % len(_GUIDED_PALETTES)]
 
 
-def guided_fish(seconds, pixel):
-    age = (seconds - 18) % 110
-    if age >= 32:
+def guided_fish(seconds, pixel, feeding_age=None):
+    age, trip = feeding_visit(seconds, 18, 110, 32, feeding_age)
+    if age >= 32 and not (feeding_age is not None and 0 <= feeding_age < 28):
         return
-    trip = int((seconds - 18) // 110)
+    if age >= 32 and age - feeding_age >= 32:
+        return
     direction = 1 if trip % 2 == 0 else -1
     colours = _guided_palette(trip)
     x = _crossing(age, 32, 14, direction)
     y = 17 + (trip * 7) % 23 + int(2 * math.sin(age * .65 + trip))
+    if feeding_age is not None and 0 <= feeding_age < 28:
+        origin = seconds - age
+        def normal(at):
+            elapsed = at - origin
+            return (_crossing(elapsed, 32, 14, direction),
+                    17 + (trip * 7) % 23 + int(2 * math.sin(elapsed * .65 + trip)), direction)
+        x, y, direction = feeding_visitor_pose(seconds, feeding_age, 8, age, normal, 10, 6, pixel)
     sprite = _GUIDED_FRAMES[(1, 2, 1, 0)[int(age * 3) % 4]]
     for at in range(0, len(sprite), 3):
         px, py = x + direction * sprite[at], y + sprite[at + 1]
@@ -224,7 +232,7 @@ def _blit_roles(sprite, colours, x, y, pixel, direction):
             pixel(px, py, colours[sprite[at + 2]])
 
 
-def marine_visitors(seconds, pixel):
+def marine_visitors(seconds, pixel, feeding_age=None):
     # Octopus uses pulsed forward motion and a gentle dipping path.
     age = (seconds - 205) % 360
     if age < 44:
@@ -237,14 +245,22 @@ def marine_visitors(seconds, pixel):
         _blit_roles(_OCTOPUS_POSES[int(age * 3) % 4],
                     _MARINE_PALETTES[trip % len(_MARINE_PALETTES)], x, y, pixel, direction)
     # Upright seahorses drift, hover and bob instead of cruising like fish.
-    age = (seconds - 95) % 290
-    if age < 56:
-        trip = int((seconds - 95) // 290)
+    age, trip = feeding_visit(seconds, 95, 290, 56, feeding_age)
+    if age < 56 or (feeding_age is not None and 0 <= feeding_age < 28 and age - feeding_age < 56):
         direction = 1 if trip % 2 == 0 else -1
         fraction = age / 56
         eased = fraction + .9 * math.sin(4 * math.pi * fraction) / (4 * math.pi)
         x = _crossing(eased * 56, 56, 13, direction)
         y = 18 + (trip * 5) % 10 + int(3 * math.sin(age * .45))
+        if feeding_age is not None and 0 <= feeding_age < 28:
+            origin = seconds - age
+            def normal(at):
+                elapsed = at - origin
+                f = elapsed / 56
+                travel = f + .9 * math.sin(4 * math.pi * f) / (4 * math.pi)
+                return (_crossing(travel * 56, 56, 13, direction),
+                        18 + (trip * 5) % 10 + int(3 * math.sin(elapsed * .45)), direction)
+            x, y, direction = feeding_visitor_pose(seconds, feeding_age, 16, age, normal, 9, 5, pixel)
         _blit_roles(_SEAHORSE_POSES[int(age * 4) % 2],
                     _MARINE_PALETTES[(trip + 2) % len(_MARINE_PALETTES)], x, y, pixel, direction)
 
@@ -423,10 +439,10 @@ def _ornament_layout(seconds):
     return chest, oyster - 6, int(max(0.0, opacity) * 16)
 
 
-def extra_life(t, pixel, night=False):
+def extra_life(t, pixel, night=False, feeding_age=None):
     """Small cached sprites; visitors have independent, sparse schedules."""
-    guided_fish(t, pixel)
-    marine_visitors(t, pixel)
+    guided_fish(t, pixel, feeding_age)
+    marine_visitors(t, pixel, feeding_age)
     # Two residents cross completely before changing direction.
     for i, sprite in enumerate((_GREEN_FISH, _GOLDFISH)):
         clock = t + i * 23
@@ -435,24 +451,51 @@ def extra_life(t, pixel, night=False):
         direction = 1 if trip % 2 == 0 else -1
         x = _crossing(clock % duration, duration, 15, direction)
         y = 13 + i * 23 + int(2 * math.sin(t * .65 + i * 2))
+        meal = None
+        if feeding_age is not None and 0 <= feeding_age < 28:
+            event = t - feeding_age
+            def normal(at):
+                clock = at + i * 23
+                facing = 1 if int(clock // duration) % 2 == 0 else -1
+                return (_crossing(clock % duration, duration, 15, facing),
+                        13 + i * 23 + int(2 * math.sin(at * .65 + i * 2)), facing)
+            x, y, direction, meal = feeding_regular_pose(6 + i, feeding_age,
+                                                        normal(event), normal(event + 28),
+                                                        10 if i == 0 else 12, 5 if i == 0 else 7)
         _blit(sprite, x, y, pixel, direction)
+        if meal is not None:
+            draw_regular_food(meal, feeding_age, pixel)
         # A little moving tail tip keeps the cached bodies alive.
         _blit(_RESIDENT_TIPS[i][int(t * 3 + i) % 2],
               x - direction, y, pixel, direction)
 
-    age = (t - 48) % 230
-    if age < 32:
-        trip = int((t - 48) // 230)
+    age, trip = feeding_visit(t, 48, 230, 32, feeding_age)
+    if age < 32 or (feeding_age is not None and 0 <= feeding_age < 28 and age - feeding_age < 32):
         direction = 1 if trip % 2 == 0 else -1
         x = _crossing(age, 32, 65, direction)
         family = trip % 2 == 1
         if family:
-            _blit(_GOLDFISH, x, 27, pixel, direction)
+            parent_x, parent_y, parent_dir = x, 27, direction
+            if feeding_age is not None and 0 <= feeding_age < 28:
+                origin = t - age
+                def normal(at):
+                    return _crossing(at - origin, 32, 65, direction), 27, direction
+                parent_x, parent_y, parent_dir = feeding_visitor_pose(t, feeding_age, 15, age, normal, 12, 7, pixel)
+            _blit(_GOLDFISH, parent_x, parent_y, pixel, parent_dir)
         for i in range(6):
             lag = 18 + (i // 2) * 13 if family else (i // 3) * 13
             y = 28 + (i % (2 if family else 3)) * 5
             y += int(math.sin(t * 1.2 + i * 1.7))
-            _blit(_TINY_GOLD if family else _TINY_FISH, x - direction * lag, y, pixel, direction)
+            fish_x, fish_y, facing = x - direction * lag, y, direction
+            if feeding_age is not None and 0 <= feeding_age < 28:
+                origin = t - age
+                def normal(at):
+                    elapsed = at - origin
+                    parent = _crossing(elapsed, 32, 65, direction)
+                    depth = 28 + (i % (2 if family else 3)) * 5
+                    return parent - direction * lag, depth + int(math.sin(at * 1.2 + i * 1.7)), direction
+                fish_x, fish_y, facing = feeding_visitor_pose(t, feeding_age, 9 + i, age, normal, 5, 3, pixel)
+            _blit(_TINY_GOLD if family else _TINY_FISH, fish_x, fish_y, pixel, facing)
 
     # The large oyster occupies the former skull clearing; the pearl stays luminous at night.
     age = (t - 90) % 95
@@ -1080,6 +1123,59 @@ def resident_route(fish_id, cycle, fraction, height):
     return max(3, min(HEIGHT - height - 8, int(entry + (exit - entry) * ease)))
 
 
+def resident_position(t, fish_id, phase, origin_x, initial_dir, width, height):
+    duration = 36 + fish_id * 2
+    clock = t + phase * 3.7
+    cycle = int(clock // duration)
+    age = clock % duration
+    fraction = age / duration
+    direction = initial_dir if cycle % 2 == 0 else -initial_dir
+    enters_top = (fish_id + cycle) % 4 == 0
+    leaves_top = (fish_id + cycle) % 5 == 2
+    # Deterministic depth variation per journey; no mid-screen jumps.
+    # Each trip uses a distinct entry/exit lane and smoothly joins them.
+    lane = resident_route(fish_id, cycle, fraction, height)
+    # Smooth, low-amplitude vertical movement; the fish remains in its lane.
+    # Slow vertical drift and a gentle acceleration/deceleration
+    # within each journey, avoiding sudden changes of heading.
+    swim_y = lane + int(2 * math.sin(t * 0.65 + phase) +
+                        2 * math.sin(fraction * 6.283 + phase))
+    if enters_top:
+        # Enter vertically at a stable horizontal position, then cruise
+        # across the aquarium and depart fully beyond the opposite side.
+        entry_x = 8 + (origin_x + cycle * 29 + fish_id * 17) % 100
+        exit_x = WIDTH + width + 2 if direction == 1 else -width - 3
+        if age < 7:
+            x = entry_x
+            f = age / 7.0
+            ease = f * f * (3 - 2 * f)
+            y = int(-height - 3 + (swim_y + height + 3) * ease)
+        else:
+            f = (age - 7) / (duration - 7)
+            x = int(entry_x + (exit_x - entry_x) * (f + 0.025 * math.sin(f * 6.283)))
+            y = swim_y
+    else:
+        # Side entrance; optionally leave through the top instead of
+        # crossing to the far side.
+        entry_x = -width - 3 if direction == 1 else WIDTH + width + 3
+        if leaves_top:
+            exit_x = 8 + (origin_x + cycle * 31 + fish_id * 19) % 100
+            if age < duration - 7:
+                f = age / (duration - 7)
+                x = int(entry_x + (exit_x - entry_x) * (f + 0.025 * math.sin(f * 6.283)))
+                y = swim_y
+            else:
+                x = exit_x
+                f = (age - (duration - 7)) / 7.0
+                ease = f * f * (3 - 2 * f)
+                y = int(swim_y + (-height - 3 - swim_y) * ease)
+        else:
+            exit_x = WIDTH + width + 3 if direction == 1 else -width - 3
+            x = int(entry_x + (exit_x - entry_x) * (fraction + 0.025 * math.sin(fraction * 6.283)))
+            y = swim_y
+    return x, y, direction
+
+
 def submarine_motion(fraction, seed):
     cycles = 2 if seed % 2 else 3
     variation = .40 + (seed % 3) * .10
@@ -1089,6 +1185,62 @@ def submarine_motion(fraction, seed):
 _JELLY_PALETTES = ((70, 77, 57), (72, 79, 77), (76, 71, 75), (54, 73, 57))
 
 
+def feeding_visit(seconds, start, period, duration, feed):
+    """Keep a visitor present at feeding start until it has eaten and left."""
+    trip = int((seconds - start) // period)
+    if feed is not None and 0 <= feed < 28:
+        initial = seconds - feed - start
+        if initial % period < duration:
+            trip = int(initial // period)
+    return seconds - start - trip * period, trip
+
+
+def feeding_visitor_pose(t, feed, slot, age, normal, width, height, pixel):
+    if feed is None or not 0 <= feed < 28:
+        return normal(t)
+    # Visitors arriving after the event begins join from their real entry.
+    joined = max(0, feed - age)
+    progress = (feed - joined) * 28 / (28 - joined)
+    first = normal(t - feed + joined)
+    last = normal(t - feed + 28)
+    x, y, direction, meal = feeding_regular_pose(slot, progress, first, last, width, height)
+    draw_regular_food(meal, progress, pixel)
+    return x, y, direction
+
+
+def feeding_regular_pose(slot, feed, first, last, width, height):
+    """Continuous detour from normal entry to food, then normal exit position."""
+    sx, sy, sd = first
+    ex, ey, ed = last
+    half = (width - 1) / 2
+    start_x, start_y = sx + sd * half, sy + height // 2
+    end_x, end_y = ex + ed * half, ey + height // 2
+    target_x = 16 + (slot * 19) % 96
+    depth = 23 + (slot * 9) % 27
+    bite = 16 + slot % 4
+    food_y = -2 + (depth + 2) * feed / bite
+    facing = 1 if target_x >= start_x else -1
+    bite_x = target_x - facing * half
+    if feed <= bite:
+        fraction = feed / bite
+        ease = fraction * fraction * (3 - 2 * fraction)
+        cx = start_x + (bite_x - start_x) * ease
+        cy = start_y + (food_y - start_y) * ease
+    else:
+        fraction = (feed - bite) / (28 - bite)
+        ease = fraction * fraction * (3 - 2 * fraction)
+        cx = bite_x + (end_x - bite_x) * ease
+        cy = depth + (end_y - depth) * ease
+        facing = 1 if end_x >= bite_x else -1
+    return int(cx - facing * half), int(cy - height // 2), facing, (target_x, food_y, bite)
+
+
+def draw_regular_food(meal, feed, pixel):
+    x, y, bite = meal
+    if feed < bite and 0 <= y < HEIGHT:
+        pixel(int(x), int(y), 67)
+
+
 def feeding_pellet_position(pellet, feed):
     """Shared food trajectory, also used to aim the feeding fish's mouth."""
     age = feed - pellet * .75
@@ -1096,7 +1248,7 @@ def feeding_pellet_position(pellet, feed):
     # Assigned pellets stay in their lane, avoiding rapid pursuit reversals.
     if not 6 <= pellet < 12:
         x += 2 * math.sin(age * .8 + pellet)
-    return x, -2 + age * (1.45 + pellet % 3 * .25)
+    return x, -2 + age * (2.8 + pellet % 3 * .55)
 
 
 def feeding_fish_pose(guest, feed):
@@ -1181,55 +1333,13 @@ def render(seconds, pixel, night=False, submarine_at=None, submarine_direction=N
         height = heights[species]
         # Each journey starts and ends COMPLETELY offscreen, so the next
         # itinerary cannot pop into existence halfway across the display.
-        duration = 36 + fish_id * 2
-        clock = t + phase * 3.7
-        cycle = int(clock // duration)
-        age = clock % duration
-        fraction = age / duration
-        direction = initial_dir if cycle % 2 == 0 else -initial_dir
-        enters_top = (fish_id + cycle) % 4 == 0
-        leaves_top = (fish_id + cycle) % 5 == 2
-        # Deterministic depth variation per journey; no mid-screen jumps.
-        # Each trip uses a distinct entry/exit lane and smoothly joins them.
-        lane = resident_route(fish_id, cycle, fraction, height)
-        # Smooth, low-amplitude vertical movement; the fish remains in its lane.
-        # Slow vertical drift and a gentle acceleration/deceleration
-        # within each journey, avoiding sudden changes of heading.
-        swim_y = lane + int(2 * math.sin(t * 0.65 + phase) +
-                            2 * math.sin(fraction * 6.283 + phase))
-        if enters_top:
-            # Enter vertically at a stable horizontal position, then cruise
-            # across the aquarium and depart fully beyond the opposite side.
-            entry_x = 8 + (origin_x + cycle * 29 + fish_id * 17) % 100
-            exit_x = WIDTH + width + 2 if direction == 1 else -width - 3
-            if age < 7:
-                x = entry_x
-                f = age / 7.0
-                ease = f * f * (3 - 2 * f)
-                y = int(-height - 3 + (swim_y + height + 3) * ease)
-            else:
-                f = (age - 7) / (duration - 7)
-                x = int(entry_x + (exit_x - entry_x) * (f + 0.025 * math.sin(f * 6.283)))
-                y = swim_y
-        else:
-            # Side entrance; optionally leave through the top instead of
-            # crossing to the far side.
-            entry_x = -width - 3 if direction == 1 else WIDTH + width + 3
-            if leaves_top:
-                exit_x = 8 + (origin_x + cycle * 31 + fish_id * 19) % 100
-                if age < duration - 7:
-                    f = age / (duration - 7)
-                    x = int(entry_x + (exit_x - entry_x) * (f + 0.025 * math.sin(f * 6.283)))
-                    y = swim_y
-                else:
-                    x = exit_x
-                    f = (age - (duration - 7)) / 7.0
-                    ease = f * f * (3 - 2 * f)
-                    y = int(swim_y + (-height - 3 - swim_y) * ease)
-            else:
-                exit_x = WIDTH + width + 3 if direction == 1 else -width - 3
-                x = int(entry_x + (exit_x - entry_x) * (fraction + 0.025 * math.sin(fraction * 6.283)))
-                y = swim_y
+        x, y, direction = resident_position(t, fish_id, phase, origin_x, initial_dir, width, height)
+        meal = None
+        if feeding_age is not None and 0 <= feeding_age < 28:
+            event = t - feeding_age
+            first = resident_position(event, fish_id, phase, origin_x, initial_dir, width, height)
+            last = resident_position(event + 28, fish_id, phase, origin_x, initial_dir, width, height)
+            x, y, direction, meal = feeding_regular_pose(fish_id, feeding_age, first, last, width, height)
         middle = height // 2
         tail_shift = tail_frames[int(t * 2.67 + phase) % 4]
         puff = 0
@@ -1358,6 +1468,8 @@ def render(seconds, pixel, night=False, submarine_at=None, submarine_direction=N
             px, py = x + direction * sprite[at], y + sprite[at + 1]
             if 0 <= px < WIDTH and 0 <= py < HEIGHT:
                 pixel(px, py, sprite[at + 2])
+        if meal is not None:
+            draw_regular_food(meal, feeding_age, pixel)
 
     # Feeding event: pellets drift down from the surface while a temporary
     # school converges from both sides. Pellets vanish as they are eaten.
@@ -1512,9 +1624,8 @@ def render(seconds, pixel, night=False, submarine_at=None, submarine_direction=N
 
     # Rare nocturnal anglerfish with a luminous lure and friendly smile.
     if night:
-        angler_age = (t - 38.0) % 165.0
-        if angler_age < 35.0:
-            trip = int((t - 38.0) // 165.0)
+        angler_age, trip = feeding_visit(t, 38, 165, 35, feeding_age)
+        if angler_age < 35 or (feeding_age is not None and 0 <= feeding_age < 28 and angler_age - feeding_age < 35):
             direction = 1 if trip % 2 == 0 else -1
             # The angler's mouth points towards negative local X.
             # With direction=1 it must travel right-to-left; mirroring
@@ -1523,6 +1634,18 @@ def render(seconds, pixel, night=False, submarine_at=None, submarine_direction=N
             if direction == -1:
                 ax = WIDTH - 1 - ax
             ay = 29 + (trip * 7) % 13 + int(2 * math.sin(t * 0.8))
+            if feeding_age is not None and 0 <= feeding_age < 28:
+                origin = t - angler_age
+                def normal(at):
+                    elapsed = at - origin
+                    xx = int(WIDTH + 18 - (WIDTH + 36) * elapsed / 35)
+                    if direction == -1:
+                        xx = WIDTH - 1 - xx
+                    yy = 29 + (trip * 7) % 13 + int(2 * math.sin(at * .8))
+                    return xx + direction * 10, yy - 6, -direction
+                xx, yy, facing = feeding_visitor_pose(t, feeding_age, 17, angler_age, normal, 20, 13, pixel)
+                direction = -facing
+                ax, ay = xx - direction * 10, yy + 6
             def angler_pixel(dx, dy, colour):
                 px, py = ax + direction * dx, ay + dy
                 if 0 <= px < WIDTH and 0 <= py < HEIGHT:
@@ -1638,7 +1761,7 @@ def render(seconds, pixel, night=False, submarine_at=None, submarine_direction=N
             sub_pixel(px, py, 57)
         sub_pixel(1, 4, 59)
 
-    extra_life(t, pixel, night)
+    extra_life(t, pixel, night, feeding_age)
 
     # Bubbles rise at differing speeds.
     for i in range(17):
